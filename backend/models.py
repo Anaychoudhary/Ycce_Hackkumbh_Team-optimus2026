@@ -9,6 +9,19 @@ structural safety calculations.
 from typing import Literal, Union
 from pydantic import BaseModel, Field
 
+try:
+    from .detection_models import (
+        DetectionClassification,
+        DetectionFeatures,
+        SensorFeatureSummary,
+    )
+except ImportError:
+    from detection_models import (
+        DetectionClassification,
+        DetectionFeatures,
+        SensorFeatureSummary,
+    )
+
 Number = Union[int, float]
 
 
@@ -173,6 +186,30 @@ class LocalizeResponse(BaseModel):
     rms_residual_s: float | None = None
     diagnostics: list[str]
     tdoa_estimates: list[TDOAPairSummary]
+
+
+# ---------------------------------------------------------------------------
+# POST /api/decoy-test (Phase 4)
+# ---------------------------------------------------------------------------
+
+
+class DecoyTestRequest(LocalizeRequest):
+    """Validated input payload for Phase 4 multi-sensor detection and decoy rejection."""
+
+
+class DecoyTestResponse(BaseModel):
+    """Classification, confidence/evidence score, and diagnostic features for a scenario."""
+
+    scenario_name: str
+    classification: DetectionClassification
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    evidence_score: float = Field(..., ge=0.0, le=1.0)
+    estimated_position_m: Point3D | None = None
+    features: DetectionFeatures
+    sensor_features: list[SensorFeatureSummary]
+    tdoa_estimates: list[TDOAPairSummary]
+    reasons: list[str]
+    warnings: list[str]
 
 
 # ---------------------------------------------------------------------------
