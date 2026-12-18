@@ -116,7 +116,13 @@ function Header({
               </div>
               <div className="diagnostic-row">
                 <span>HEALTH CHECK</span>
-                <strong>{online ? `${health.status} • ${health.version}` : 'UNREACHABLE'}</strong>
+                <strong>
+                  {online
+                    ? `${health.status} • ${health.version}`
+                    : isChecking
+                      ? 'CHECKING...'
+                      : 'UNREACHABLE'}
+                </strong>
               </div>
               {apiError ? <p className="diagnostic-error">{apiError}</p> : null}
             </section>
@@ -228,9 +234,17 @@ export default function App() {
           throw new Error(`Unknown dashboard action: ${action}`)
       }
       applyResponse(action, response)
+      setApiError('')
+      if (!health) {
+        checkHealth(false)
+      }
       setNotice({ tone: 'success', message: `${actionLabel(action)} completed.` })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      if (error && typeof error === 'object' && (error.kind === 'network' || error.kind === 'timeout')) {
+        setHealth(null)
+        setApiError(message)
+      }
       setNotice({ tone: 'error', message: `${actionLabel(action)} failed: ${message}` })
     } finally {
       setBusyAction(null)
