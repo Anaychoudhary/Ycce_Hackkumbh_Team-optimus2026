@@ -1,0 +1,24 @@
+{
+  "scenario_name": "scenario_a",
+  "source_present": true,
+  "ground_truth_source_coordinates_m": {
+    "x": 2.6,
+    "y": 5.1,
+    "z": -2.4
+  },
+  "source_depth_m": 2.4,
+  "true_distances_m": {
+    "G1": 6.207254,
+    "G2": 7.869562,
+    "G3": 6.546755,
+    "G4": 4.739198,
+    "G5": 3.40294
+  },
+  "true_arrival_delays_s": {
+    "G1": 0.01241451,
+    "G2": 0.01573912,
+    "G3": 0.01309351,
+    "G4": 0.0094784,
+    "G5": 0.00680588
+  }
+}

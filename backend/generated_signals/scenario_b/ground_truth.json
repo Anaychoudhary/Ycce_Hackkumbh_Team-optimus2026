@@ -1,0 +1,8 @@
+{
+  "scenario_name": "scenario_b",
+  "source_present": false,
+  "ground_truth_source_coordinates_m": null,
+  "source_depth_m": null,
+  "true_distances_m": {},
+  "true_arrival_delays_s": {}
+}

@@ -1,0 +1,67 @@
+{
+  "scenario_name": "scenario_b",
+  "sampling_frequency_hz": 2000.0,
+  "duration_s": 2.0,
+  "num_samples": 4000,
+  "sensor_locations": [
+    {
+      "sensor_id": "G1",
+      "coordinates": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      }
+    },
+    {
+      "sensor_id": "G2",
+      "coordinates": {
+        "x": 8.0,
+        "y": 0.0,
+        "z": 0.2
+      }
+    },
+    {
+      "sensor_id": "G3",
+      "coordinates": {
+        "x": 8.0,
+        "y": 8.0,
+        "z": -0.1
+      }
+    },
+    {
+      "sensor_id": "G4",
+      "coordinates": {
+        "x": 0.0,
+        "y": 8.0,
+        "z": 0.3
+      }
+    },
+    {
+      "sensor_id": "G5",
+      "coordinates": {
+        "x": 4.0,
+        "y": 4.0,
+        "z": 0.5
+      }
+    }
+  ],
+  "source_depth_m": null,
+  "wave_velocity_mps": 500.0,
+  "noise_settings": {
+    "background_level": 0.06,
+    "water_level": 0.0,
+    "generator_level": 0.22,
+    "generator_base_freq_hz": 50.0,
+    "gaussian_level": 0.03,
+    "target_snr_db": null
+  },
+  "seed": 42,
+  "waveform_files": [
+    "G1.csv",
+    "G2.csv",
+    "G3.csv",
+    "G4.csv",
+    "G5.csv"
+  ],
+  "physical_assumptions": "Simplified synthetic homogeneous-medium model: straight-line 3D Euclidean distance, constant scalar wave velocity, 1/d geometric spreading, and exponential damping exp(-alpha * d). Does NOT represent real wave propagation in wet reinforced concrete."
+}
