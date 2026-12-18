@@ -1,15 +1,16 @@
 # SUB-SURFACE Backend
 
-Beginner-friendly FastAPI foundation (Phase 1), synthetic multi-channel geophone signal generator (Phase 2), signal processing + 3D TDOA source localization (Phase 3), and multi-sensor detection & generator decoy rejection (Phase 4) for the **SUB-SURFACE** hackathon project.
+Beginner-friendly FastAPI foundation (Phase 1), synthetic multi-channel geophone signal generator (Phase 2), signal processing + 3D TDOA source localization (Phase 3), multi-sensor detection & generator decoy rejection (Phase 4), and 3D rubble reconstruction & geometry engine (Phase 5) for the **SUB-SURFACE** hackathon project.
 
 > **Notes & Limitations:**
 > - Phase 1 endpoints (`/api/analyze`, `/api/simulate-removal`, `/api/shoring`, `/api/route`) still return temporary mock data for frontend integration and do **not** represent real sensor detection or structural safety calculations.
 > - Phases 2–4 are validated **only on synthetic signals** generated with a simplified homogeneous-medium propagation model. Measured benchmark scores do **not** prove real-world buried-person detection accuracy in collapsed rubble or wet reinforced concrete.
+> - Phase 5 uses simplified axis-aligned 3D concrete blocks and voxel grids. Synthetic scenes do **not** reproduce real structural collapse physics, identified voids/openings are **not** certified safe for human entry, and concrete defect strength reductions are simulation assumptions rather than certified engineering assessments.
 
 ## Project Structure
 
 - `main.py` — FastAPI app setup, CORS (`http://localhost:5173`), and JSON error handlers
-- `models.py` — Pydantic request/response models (including `POST /api/localize` and `POST /api/decoy-test`)
+- `models.py` — Pydantic request/response models (including Phases 3–5 endpoints)
 - `routes.py` — API route handlers under `/api/*`
 - `sensor_config.py` — Five virtual geophone sensors (`G1`–`G5`, 3D coordinates in metres) and Scenario A / B presets
 - `signal_models.py` — Pydantic models for signal simulation, waveforms, metadata, and ground truth
@@ -22,8 +23,13 @@ Beginner-friendly FastAPI foundation (Phase 1), synthetic multi-channel geophone
 - `detection_models.py` — Pydantic models and documented rule thresholds for Phase 4 detection
 - `detection.py` — Multi-sensor detector & generator-decoy rejection (`POSSIBLE_BURIED_SOURCE`, `GENERATOR_NOISE`, `AMBIGUOUS_SIGNAL`, `NO_DETECTION`)
 - `detection_evaluation.py` — Separate evaluation & 32-case benchmark suite (reads ground-truth labels for scoring only)
+- `structure_models.py` — Pydantic models for `BuildingScene`, `RubbleBlock`, `Void`, `EntryHole`, and concrete defects
+- `rubble_scene.py` — Deterministic synthetic collapsed-building generator (`small_room`, `medium_building`, `complex_multi_slab`)
+- `geometry_engine.py` — 3D AABB, volume/centre/distance, overlap, boundary checks, voxel void detection, and clearance checks
+- `defect_analysis.py` — Concrete defect strength-reduction engine (`CRACK`, `SPALLING`, `EXPOSED_REBAR`, `CORROSION`, `NONE`, `UNKNOWN`) + CODEBRIM prediction hook
+- `structure_store.py` — Thread-safe offline registry + JSON persistence under `generated_structures/`
 - `EVAL_REPORT.md` — Recorded Phase 4 synthetic evaluation metrics and analysis
-- `test_main.py`, `test_signal_generator.py`, `test_localization.py`, `test_detection.py` — Automated test suites
+- `test_main.py`, `test_signal_generator.py`, `test_localization.py`, `test_detection.py`, `test_structure.py` — Automated test suites
 - `requirements.txt` — Python dependencies (`fastapi`, `uvicorn`, `pydantic`, `numpy`, `scipy`, `httpx`, `pytest`)
 
 ## 1. Install Dependencies & Generate Scenarios
@@ -160,12 +166,72 @@ Example response on `scenario_b`:
 }
 ```
 
-## 4. Known Limitations
-- **Synthetic validation only:** Rules and thresholds are evaluated on synthetic waveforms using a homogeneous-medium propagation model (`v = 500 m/s`), not field geophone recordings from real collapsed structures.
-- **Band-pass and transient assumptions:** Buried sources are assumed to produce transient pulses with energy inside `70–220 Hz`; continuous narrowband survivor signals would be attenuated by stationary-line suppression.
-- **Deep / very weak sources:** Low-amplitude signals buried deep enough for TDOA residuals to exceed `1.5 ms` can be downgraded to `AMBIGUOUS_SIGNAL` rather than `POSSIBLE_BURIED_SOURCE`.
+## 4. Phase 5: 3D Rubble Reconstruction & Geometry Engine
 
-## 5. Run All Automated Tests
+### Coordinate Conventions & Units
+- **Units:** metres (`m`), kilograms (`kg`), seconds (`s`), megapascals (`MPa`).
+- **Building frame:** origin `(0, 0, 0)` is the bottom-south-west corner of the building box `[0, length] × [0, width] × [0, height]` with `z >= 0` measuring height above ground floor.
+- **Block & void placement:** `position_m` is the axis-aligned box's minimum corner `(x_min, y_min, z_min)`, and `dimensions_m` gives `(length, width, height)` along `(x, y, z)`. Block centre is `position_m + 0.5 * dimensions_m`.
+
+### Geometry & Void Detection Method
+1. **Block calculations (`geometry_engine.py`):** computes AABBs, volumes, centres, centre/surface distances, AABB overlap volumes, and scene boundary checks.
+2. **Voxel void detection:** discretizes strictly `[0, L] × [0, W] × [0, H]` into cubic voxels (`voxel_size_m = 0.25 m` by default) so exterior space outside the building is never classified as an internal void. Empty voxels that sit beneath overhead rubble or belong to enclosed interior pockets (via 6-connected `scipy.ndimage.label`) form `Void` objects.
+3. **Entry-hole & clearance checks:** contiguous perimeter-face openings connected to internal voids are extracted as `EntryHole` objects and checked against a configurable geometric clearance (`0.50 m` default). Geometric clearance is **not** a human-entry safety certification.
+
+### Concrete Defect Assumptions (`defect_analysis.py`)
+Supports `CRACK`, `SPALLING`, `EXPOSED_REBAR`, `CORROSION`, `NONE`, and `UNKNOWN`. Strength reduction is modeled as `reduction_ratio = min(0.85, base_factor * severity)` with default simulation multipliers (`CRACK=0.25`, `SPALLING=0.35`, `CORROSION=0.40`, `EXPOSED_REBAR=0.50`, `UNKNOWN=0.15`, `NONE=0.00`). An extension hook (`assess_defects_from_codebrim_predictions`) accepts precomputed vision predictions without running image recognition locally.
+
+### Phase 5 API Endpoints & Examples
+
+1. **Generate a scene (`POST /api/structure/generate`):**
+```json
+{
+  "preset": "small_room",
+  "seed": 42,
+  "scene_id": "demo_room",
+  "voxel_size_m": 0.25
+}
+```
+2. **Fetch complete scene (`GET /api/structure/demo_room`):** returns the stored `BuildingScene`.
+3. **Fetch internal voids & entry holes (`GET /api/structure/demo_room/voids`):**
+```json
+{
+  "scene_id": "demo_room",
+  "scene_name": "Small Collapsed Room",
+  "void_count": 1,
+  "entry_hole_count": 3,
+  "total_void_volume_m3": 43.1094,
+  "disclaimer": "Void and entry-hole estimates come from simplified voxel geometry and do NOT certify safe human entry."
+}
+```
+4. **Apply defect observations (`POST /api/structure/demo_room/defects`):**
+```json
+{
+  "observations": [
+    {
+      "block_id": "B01",
+      "defect_type": "CRACK",
+      "severity": 0.6,
+      "location": {"x": 0.1, "y": 0.1, "z": 0.5},
+      "confidence": 0.9
+    }
+  ]
+}
+```
+
+### Generate & Inspect a Scene from CLI
+```powershell
+cd backend
+..\.venv\Scripts\python.exe -c "from rubble_scene import generate_rubble_scene; s = generate_rubble_scene('small_room', seed=42); print(s.scene_id, len(s.blocks), len(s.voids), len(s.entry_holes))"
+```
+
+## 5. Known Limitations
+- **Synthetic validation only:** Rules and thresholds are evaluated on synthetic waveforms using a homogeneous-medium propagation model (`v = 500 m/s`), not field geophone recordings from real collapsed structures.
+- **Band-pass and transient assumptions:** Buried sources are assumed to produce transient pulses with energy inside `70–220 Hz`; continuous narrowband tones would be attenuated by stationary-line suppression.
+- **Deep / very weak sources:** Low-amplitude signals buried deep enough for TDOA residuals to exceed `1.5 ms` can be downgraded to `AMBIGUOUS_SIGNAL` rather than `POSSIBLE_BURIED_SOURCE`.
+- **Axis-aligned rubble geometry:** Phase 5 uses axis-aligned bounding boxes and discrete voxels without tilted block rotations or finite-element structural mechanics (deferred to Phase 6).
+
+## 6. Run All Automated Tests
 
 From the project root:
 

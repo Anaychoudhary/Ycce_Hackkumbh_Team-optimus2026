@@ -15,11 +15,29 @@ try:
         DetectionFeatures,
         SensorFeatureSummary,
     )
+    from .structure_models import (
+        BuildingScene,
+        DefectObservation,
+        DefectRecord,
+        EntryHole,
+        RubbleBlock,
+        ScenePreset,
+        Void,
+    )
 except ImportError:
     from detection_models import (
         DetectionClassification,
         DetectionFeatures,
         SensorFeatureSummary,
+    )
+    from structure_models import (
+        BuildingScene,
+        DefectObservation,
+        DefectRecord,
+        EntryHole,
+        RubbleBlock,
+        ScenePreset,
+        Void,
     )
 
 Number = Union[int, float]
@@ -210,6 +228,60 @@ class DecoyTestResponse(BaseModel):
     tdoa_estimates: list[TDOAPairSummary]
     reasons: list[str]
     warnings: list[str]
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: 3D Rubble Reconstruction & Geometry Endpoints
+# ---------------------------------------------------------------------------
+
+
+class StructureGenerateRequest(BaseModel):
+    """Validated request payload for generating a synthetic 3D rubble scene."""
+
+    preset: ScenePreset = Field(default="small_room", description="Scene size/complexity preset")
+    seed: int = Field(default=42, description="Deterministic random seed")
+    scene_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_-]+$",
+        description="Optional custom scene identifier",
+    )
+    scene_name: str | None = Field(default=None, min_length=1, description="Optional scene title")
+    voxel_size_m: float = Field(
+        default=0.25,
+        gt=0.05,
+        le=1.0,
+        description="Spatial voxel resolution in metres for internal void analysis",
+    )
+
+
+class StructureVoidsResponse(BaseModel):
+    """Internal void and candidate entry-hole summary for a stored BuildingScene."""
+
+    scene_id: str
+    scene_name: str
+    void_count: int
+    entry_hole_count: int
+    total_void_volume_m3: float
+    voids: list[Void]
+    entry_holes: list[EntryHole]
+    disclaimer: str
+
+
+class ApplyDefectsRequest(BaseModel):
+    """Validated batch of concrete defect observations to apply to a scene."""
+
+    observations: list[DefectObservation] = Field(..., min_length=1)
+
+
+class ApplyDefectsResponse(BaseModel):
+    """Summary of applied defects and updated concrete block strengths."""
+
+    scene_id: str
+    applied_defects: list[DefectRecord]
+    updated_blocks: list[RubbleBlock]
+    disclaimer: str
 
 
 # ---------------------------------------------------------------------------
