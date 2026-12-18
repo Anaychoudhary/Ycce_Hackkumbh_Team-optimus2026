@@ -15,6 +15,7 @@ try:
         DetectionFeatures,
         SensorFeatureSummary,
     )
+    from .stability_analysis import SceneStabilityResult, StabilityConfig
     from .structure_models import (
         BuildingScene,
         DefectObservation,
@@ -30,6 +31,7 @@ except ImportError:
         DetectionFeatures,
         SensorFeatureSummary,
     )
+    from stability_analysis import SceneStabilityResult, StabilityConfig
     from structure_models import (
         BuildingScene,
         DefectObservation,
@@ -282,6 +284,19 @@ class ApplyDefectsResponse(BaseModel):
     applied_defects: list[DefectRecord]
     updated_blocks: list[RubbleBlock]
     disclaimer: str
+
+
+# ---------------------------------------------------------------------------
+# Phase 6: Structural Stability & Load Analysis Endpoint
+# ---------------------------------------------------------------------------
+
+
+class StabilityAnalysisRequest(StabilityConfig):
+    """Optional overrides for Phase 6 structural stability assumptions."""
+
+
+class StabilityAnalysisResponse(SceneStabilityResult):
+    """Scene-level and block-level structural stability analysis response."""
 
 
 # ---------------------------------------------------------------------------

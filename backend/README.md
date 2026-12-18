@@ -1,11 +1,11 @@
 # SUB-SURFACE Backend
 
-Beginner-friendly FastAPI foundation (Phase 1), synthetic multi-channel geophone signal generator (Phase 2), signal processing + 3D TDOA source localization (Phase 3), multi-sensor detection & generator decoy rejection (Phase 4), and 3D rubble reconstruction & geometry engine (Phase 5) for the **SUB-SURFACE** hackathon project.
+Beginner-friendly FastAPI foundation (Phase 1), synthetic multi-channel geophone signal generator (Phase 2), signal processing + 3D TDOA source localization (Phase 3), multi-sensor detection & generator decoy rejection (Phase 4), 3D rubble reconstruction & geometry engine (Phase 5), and simplified structural stability & load analysis (Phase 6) for the **SUB-SURFACE** hackathon project.
 
 > **Notes & Limitations:**
 > - Phase 1 endpoints (`/api/analyze`, `/api/simulate-removal`, `/api/shoring`, `/api/route`) still return temporary mock data for frontend integration and do **not** represent real sensor detection or structural safety calculations.
 > - Phases 2–4 are validated **only on synthetic signals** generated with a simplified homogeneous-medium propagation model. Measured benchmark scores do **not** prove real-world buried-person detection accuracy in collapsed rubble or wet reinforced concrete.
-> - Phase 5 uses simplified axis-aligned 3D concrete blocks and voxel grids. Synthetic scenes do **not** reproduce real structural collapse physics, identified voids/openings are **not** certified safe for human entry, and concrete defect strength reductions are simulation assumptions rather than certified engineering assessments.
+> - Phases 5–6 use simplified axis-aligned 3D concrete blocks, voxel grids, and vertical gravity load transfer. They are hackathon research prototypes, **not** certified structural engineering tools, and do **not** certify collapse resistance, safety factors, or safe rescuer entry.
 
 ## Project Structure
 
@@ -28,8 +28,9 @@ Beginner-friendly FastAPI foundation (Phase 1), synthetic multi-channel geophone
 - `geometry_engine.py` — 3D AABB, volume/centre/distance, overlap, boundary checks, voxel void detection, and clearance checks
 - `defect_analysis.py` — Concrete defect strength-reduction engine (`CRACK`, `SPALLING`, `EXPOSED_REBAR`, `CORROSION`, `NONE`, `UNKNOWN`) + CODEBRIM prediction hook
 - `structure_store.py` — Thread-safe offline registry + JSON persistence under `generated_structures/`
+- `stability_analysis.py` — Phase 6 block weight, contact/support graph, vertical load distribution, instability indicators, and `GREEN`/`YELLOW`/`RED` risk assessment
 - `EVAL_REPORT.md` — Recorded Phase 4 synthetic evaluation metrics and analysis
-- `test_main.py`, `test_signal_generator.py`, `test_localization.py`, `test_detection.py`, `test_structure.py` — Automated test suites
+- `test_main.py`, `test_signal_generator.py`, `test_localization.py`, `test_detection.py`, `test_structure.py`, `test_stability_analysis.py` — Automated test suites
 - `requirements.txt` — Python dependencies (`fastapi`, `uvicorn`, `pydantic`, `numpy`, `scipy`, `httpx`, `pytest`)
 
 ## 1. Install Dependencies & Generate Scenarios
@@ -225,13 +226,55 @@ cd backend
 ..\.venv\Scripts\python.exe -c "from rubble_scene import generate_rubble_scene; s = generate_rubble_scene('small_room', seed=42); print(s.scene_id, len(s.blocks), len(s.voids), len(s.entry_holes))"
 ```
 
-## 5. Known Limitations
+## 5. Phase 6: Structural Stability & Load Analysis (`stability_analysis.py`)
+
+### Simplified Physics & Assumptions
+- **Block weight estimation:** computes block volume from 3D AABB geometry and estimates `mass_kg = volume_m3 * assumed_density_kg_m3` (`2400.0 kg/m³` default) and `self_weight_n = mass_kg * gravity_mps2` (`9.81 m/s²`).
+- **Contact & support graph:** detects ground support (`min_z <= contact_tolerance_m`) and block-on-block vertical support (`FACE_CONTACT` within `contact_tolerance_m = 0.05 m`, or `INTERSECTING_JOINT` up to `0.45 m` vertical penetration). Geometric contact is always flagged `connection_verified: false`.
+- **Load transfer:** propagates vertical loads top-down across the DAG using Kahn's topological sort, splitting loads proportionally by XY contact area without double-counting and safely detecting/flagging cycles.
+- **Instability indicators & risk:** evaluates `UNSUPPORTED_BLOCK`, `EXCESSIVE_OVERHANG` (centre of mass outside support footprint), `POOR_SUPPORT_DISTRIBUTION`, `HIGH_LOAD_CONCENTRATION`, `UNSTABLE_CONTACT_ARRANGEMENT`, `CYCLIC_SUPPORT_DEPENDENCY`, `AMBIGUOUS_OVERLAPPING_GEOMETRY`, and concrete defect indicators (`EXISTING_DEFECT_CONCERN`, `SEVERE_CONCRETE_DEFECT`), classifying scenes into `GREEN`, `YELLOW`, or `RED`.
+
+### Stability API (`POST /api/structure/{scene_id}/stability`)
+
+Optional request body (`StabilityAnalysisRequest`):
+```json
+{
+  "assumed_density_kg_m3": 2400.0,
+  "gravity_mps2": 9.81,
+  "contact_tolerance_m": 0.05,
+  "min_contact_overlap_m": 0.05,
+  "max_joint_penetration_m": 0.45
+}
+```
+
+Example response excerpt (on `small_room`, seed `42`):
+```json
+{
+  "scene_id": "doc_stab_room",
+  "overall_risk": "RED",
+  "total_blocks": 13,
+  "supported_blocks": 10,
+  "unsupported_blocks": 3,
+  "estimated_total_mass_kg": 33361.62,
+  "estimated_total_load_n": 327277.45,
+  "instability_indicators": [
+    "AMBIGUOUS_OVERLAPPING_GEOMETRY",
+    "HIGH_LOAD_CONCENTRATION",
+    "POOR_SUPPORT_DISTRIBUTION",
+    "UNSTABLE_CONTACT_ARRANGEMENT",
+    "UNSUPPORTED_BLOCK"
+  ],
+  "disclaimer": "Simplified geometric stability estimate for hackathon research only. Does NOT certify structural safety, real collapse resistance, or safe rescuer entry."
+}
+```
+
+## 6. Known Limitations
 - **Synthetic validation only:** Rules and thresholds are evaluated on synthetic waveforms using a homogeneous-medium propagation model (`v = 500 m/s`), not field geophone recordings from real collapsed structures.
 - **Band-pass and transient assumptions:** Buried sources are assumed to produce transient pulses with energy inside `70–220 Hz`; continuous narrowband tones would be attenuated by stationary-line suppression.
 - **Deep / very weak sources:** Low-amplitude signals buried deep enough for TDOA residuals to exceed `1.5 ms` can be downgraded to `AMBIGUOUS_SIGNAL` rather than `POSSIBLE_BURIED_SOURCE`.
-- **Axis-aligned rubble geometry:** Phase 5 uses axis-aligned bounding boxes and discrete voxels without tilted block rotations or finite-element structural mechanics (deferred to Phase 6).
+- **Axis-aligned rubble geometry & vertical-only loads:** Phases 5–6 use axis-aligned bounding boxes and vertical gravity transfer only—ignoring bending moments, shear, friction, dynamic collapse, and finite-element stress analysis. They do not certify stability or permit rescuer entry.
 
-## 6. Run All Automated Tests
+## 7. Run All Automated Tests
 
 From the project root:
 
