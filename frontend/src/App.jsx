@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import ActionPanels from './components/ActionPanels.jsx'
 import Icon from './components/Icon.jsx'
+import InternalScanPanel from './components/InternalScanPanel.jsx'
 import RubbleViewport from './components/RubbleViewport.jsx'
 import { API_BASE_URL, api } from './services/api.js'
 
@@ -58,6 +59,8 @@ function Header({
   setPreviewMock,
   diagnosticsOpen,
   setDiagnosticsOpen,
+  activeView,
+  setActiveView,
 }) {
   const online = health?.status?.toLowerCase() === 'online'
   const statusText = isChecking
@@ -79,6 +82,24 @@ function Header({
       </div>
 
       <div className="header-controls">
+        <nav className="view-tabs" aria-label="Dashboard views">
+          <button
+            className={`view-tab${activeView === 'dashboard' ? ' is-selected' : ''}`}
+            type="button"
+            aria-pressed={activeView === 'dashboard'}
+            onClick={() => setActiveView('dashboard')}
+          >
+            OVERVIEW
+          </button>
+          <button
+            className={`view-tab${activeView === 'internal-scan' ? ' is-selected' : ''}`}
+            type="button"
+            aria-pressed={activeView === 'internal-scan'}
+            onClick={() => setActiveView('internal-scan')}
+          >
+            INTERNAL SCAN
+          </button>
+        </nav>
         <span className={`connection-pill${online ? ' is-online' : ' is-offline'}`} aria-live="polite">
           <span className="status-dot" />
           {statusText}
@@ -166,7 +187,9 @@ export default function App() {
   const [isChecking, setIsChecking] = useState(true)
   const [previewMock, setPreviewMock] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  const [activeView, setActiveView] = useState('dashboard')
   const [data, setData] = useState(initialData)
+  const [internalScan, setInternalScan] = useState(null)
   const [busyAction, setBusyAction] = useState(null)
   const [selectedBlock, setSelectedBlock] = useState('B03')
   const [notice, setNotice] = useState(null)
@@ -279,12 +302,15 @@ export default function App() {
         setPreviewMock={setPreviewMock}
         diagnosticsOpen={diagnosticsOpen}
         setDiagnosticsOpen={setDiagnosticsOpen}
+        activeView={activeView}
+        setActiveView={setActiveView}
       />
-      <main className="dashboard-grid">
+      <main className="dashboard-grid" hidden={activeView !== 'dashboard'}>
         <RubbleViewport
           survivor={data.survivor.position_m}
           route={data.route.path}
           displacement={data.structural.max_displacement_m}
+          internalScan={internalScan}
         />
         <ActionPanels
           data={data}
@@ -292,6 +318,12 @@ export default function App() {
           selectedBlock={selectedBlock}
           setSelectedBlock={setSelectedBlock}
           onAction={runAction}
+        />
+      </main>
+      <main className="internal-scan-page" hidden={activeView !== 'internal-scan'}>
+        <InternalScanPanel
+          previewMock={previewMock}
+          onScanResult={setInternalScan}
         />
       </main>
       <footer className="app-footer">

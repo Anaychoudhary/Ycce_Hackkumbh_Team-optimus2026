@@ -17,6 +17,11 @@ try:
 except ImportError:
     from routes import router as api_router
 
+try:
+    from .internal_debris import run_synthetic_tomography
+except ImportError:
+    from internal_debris import run_synthetic_tomography
+
 app = FastAPI(
     title="SUB-SURFACE Backend",
     description="Hackathon backend foundation for the SUB-SURFACE project (mock endpoints).",
@@ -77,3 +82,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 app.include_router(api_router)
+
+
+@app.get("/api/internal-scan")
+async def internal_scan(threshold_mps: float = 1600.0):
+    return run_synthetic_tomography(threshold_mps=threshold_mps)

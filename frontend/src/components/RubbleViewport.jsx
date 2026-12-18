@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Html, Line, OrbitControls } from '@react-three/drei'
 import Icon from './Icon.jsx'
+import RubbleScene from './RubbleScene.jsx'
+import { InternalTomography3D } from './RubbleScene.jsx'
 
 const rubble = [
   { id: 'B01', position: [1.25, 2.1, 0.52], size: [2.3, 1.65, 1.04], rotation: 0.04 },
@@ -188,7 +190,17 @@ function ShiftIndicator({ displacement }) {
   )
 }
 
-function Scene({ xray, displacement, survivor, route, mode, resetKey }) {
+function Scene({
+  xray,
+  displacement,
+  survivor,
+  route,
+  mode,
+  resetKey,
+  outerScan,
+  internalScan,
+  showInternal3d,
+}) {
   const routePoints = route.map((point) => [point.x, point.y, 0.09])
 
   return (
@@ -207,14 +219,38 @@ function Scene({ xray, displacement, survivor, route, mode, resetKey }) {
         </mesh>
       ))}
       <EntryMarker />
-      {rubble.map((block) => (
-        <RubbleBlock
-          key={block.id}
-          block={block}
+      {outerScan ? (
+        <RubbleScene
           xray={xray}
-          displacement={displacement}
+          fallback={(
+            <group>
+              {rubble.map((block) => (
+                <RubbleBlock
+                  key={block.id}
+                  block={block}
+                  xray={xray}
+                  displacement={displacement}
+                />
+              ))}
+            </group>
+          )}
         />
-      ))}
+      ) : (
+        rubble.map((block) => (
+          <RubbleBlock
+            key={block.id}
+            block={block}
+            xray={xray}
+            displacement={displacement}
+          />
+        ))
+      )}
+      {internalScan ? (
+        <InternalTomography3D
+          scan={internalScan}
+          visible={showInternal3d}
+        />
+      ) : null}
       <ShoringProp />
       <SurvivorMarker position={survivor} />
       <ShiftIndicator displacement={displacement} />
@@ -265,10 +301,19 @@ export default function RubbleViewport({
   survivor,
   route,
   displacement,
+  internalScan,
 }) {
   const [mode, setMode] = useState('ISO')
   const [resetKey, setResetKey] = useState(0)
   const [xray, setXray] = useState(46)
+  const [outerScan, setOuterScan] = useState(false)
+  const [showInternal3d, setShowInternal3d] = useState(false)
+  const hasInternalScan = Array.isArray(internalScan?.estimated_velocity_mps)
+    && internalScan.estimated_velocity_mps.length === 8
+
+  useEffect(() => {
+    setShowInternal3d(Boolean(hasInternalScan))
+  }, [hasInternalScan, internalScan])
 
   function resetView() {
     setMode('ISO')
@@ -300,6 +345,9 @@ export default function RubbleViewport({
           route={route}
           mode={mode}
           resetKey={resetKey}
+          outerScan={outerScan}
+          internalScan={hasInternalScan ? internalScan : null}
+          showInternal3d={showInternal3d}
         />
       </Canvas>
 
@@ -334,11 +382,30 @@ export default function RubbleViewport({
             aria-label="X-ray opacity"
           />
         </label>
+        <button
+          className={`outer-scan-chip${outerScan ? ' is-active' : ''}`}
+          type="button"
+          aria-pressed={outerScan}
+          onClick={() => setOuterScan((enabled) => !enabled)}
+        >
+          OUTER SCAN
+        </button>
         <button className="reset-button" type="button" onClick={resetView}>
           <Icon name="reset" size={16} />
           <span>Reset</span>
         </button>
       </div>
+
+      {hasInternalScan ? (
+        <button
+          className={`internal-tomography-chip${showInternal3d ? ' is-active' : ''}`}
+          type="button"
+          aria-pressed={showInternal3d}
+          onClick={() => setShowInternal3d((visible) => !visible)}
+        >
+          SYNTHETIC TOMOGRAPHY (3D)
+        </button>
+      ) : null}
 
       <Legend />
       <AxisTriad />

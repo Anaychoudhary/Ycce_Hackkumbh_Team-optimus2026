@@ -37,6 +37,48 @@ test('api.health succeeds with valid JSON', async () => {
   assert.deepEqual(res, payload)
 })
 
+test('api.getInternalScan requests the thresholded internal scan endpoint', async () => {
+  const payload = {
+    model_tag: 'SYNTHETIC TOMOGRAPHY MODEL',
+    threshold_mps: 1200,
+  }
+  const result = await api.getInternalScan(1200, {
+    fetchImpl: async (url, init) => {
+      assert.equal(url, 'http://127.0.0.1:8000/api/internal-scan?threshold_mps=1200')
+      assert.equal(init.method, 'GET')
+      assert.equal(init.body, undefined)
+      return mockJsonResponse(200, payload)
+    },
+  })
+
+  assert.deepEqual(result, payload)
+})
+
+test('api.getInternalScan uses a clearly labeled mock only when Preview Mock is enabled', async () => {
+  let fetchCalls = 0
+  const mock = await api.getInternalScan(1600, {
+    previewMock: true,
+    fetchImpl: async () => {
+      fetchCalls += 1
+      return mockJsonResponse(500, null)
+    },
+  })
+
+  assert.equal(fetchCalls, 0)
+  assert.equal(mock.preview_mock, true)
+  assert.match(mock.mock_label, /PREVIEW MOCK/)
+  assert.equal(mock.estimated_velocity_mps.length, 8)
+  assert.ok(mock.estimated_velocity_mps.every((row) => row.length === 8))
+
+  await api.getInternalScan(1600, {
+    fetchImpl: async () => {
+      fetchCalls += 1
+      return mockJsonResponse(200, { model_tag: 'live' })
+    },
+  })
+  assert.equal(fetchCalls, 1)
+})
+
 test('api handles HTTP 400, 404, 422, 500, and network errors cleanly', async () => {
   await assert.rejects(
     () =>

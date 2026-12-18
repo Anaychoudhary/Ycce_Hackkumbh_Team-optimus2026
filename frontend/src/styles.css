@@ -132,6 +132,35 @@ input:focus-visible {
   gap: 12px;
 }
 
+.view-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #243242;
+  border-radius: 6px;
+  background: #101923;
+}
+
+.view-tab {
+  min-height: 27px;
+  padding: 0 9px;
+  color: #8E9BA8;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.view-tab:hover,
+.view-tab.is-selected {
+  color: #E5EBF0;
+  border-color: #344556;
+  background: #1A2632;
+}
+
 .connection-pill {
   min-height: 30px;
   gap: 7px;
@@ -296,6 +325,236 @@ input:focus-visible {
   padding: 12px 14px 8px;
 }
 
+.internal-scan-page {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 18px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.internal-scan-panel {
+  display: flex;
+  width: min(100%, 1080px);
+  flex-direction: column;
+  gap: 18px;
+  align-self: flex-start;
+  margin: 0 auto;
+  padding: 20px;
+  border: 1px solid #243242;
+  border-radius: 8px;
+  background: #121A24;
+}
+
+.internal-scan-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.scan-kicker {
+  margin: 0 0 5px;
+  color: #7F94A6;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+
+.internal-scan-header h1 {
+  margin: 0;
+  color: #E5EBF0;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+.scan-description {
+  margin: 6px 0 0;
+  color: #9BAAB8;
+}
+
+.scan-state,
+.scan-model-badge {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid #3A4A59;
+  border-radius: 999px;
+  background: #101923;
+  color: #AEBBC7;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.scan-state-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.scan-state-loading {
+  color: #F6C263;
+}
+
+.scan-state-complete {
+  border-color: #31513D;
+  background: #16231B;
+  color: #7BD79C;
+}
+
+.scan-state-error {
+  border-color: #67383D;
+  background: #29191D;
+  color: #F28A90;
+}
+
+.scan-model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.scan-model-badge {
+  border-color: #31513D;
+  background: #16231B;
+  color: #7BD79C;
+}
+
+.scan-mock-label {
+  color: #F6C263;
+  font-size: 12px;
+}
+
+.scan-content {
+  display: grid;
+  grid-template-columns: minmax(250px, 1.15fr) minmax(220px, 0.85fr);
+  align-items: center;
+  gap: 24px;
+}
+
+.scan-heatmap-column {
+  min-width: 0;
+}
+
+.scan-heatmap,
+.scan-empty-grid {
+  display: grid;
+  width: min(100%, 440px);
+  aspect-ratio: 1;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid #243242;
+  border-radius: 7px;
+  background: #0B1118;
+}
+
+.scan-cell {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgba(215, 224, 232, 0.16);
+  border-radius: 3px;
+}
+
+.scan-cell-solid {
+  background: #42627C;
+}
+
+.scan-cell-void {
+  background: #B97724;
+}
+
+.scan-empty-grid {
+  place-items: center;
+  color: #82909D;
+  text-align: center;
+}
+
+.scan-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 12px;
+  color: #AEBBC7;
+  font-size: 12px;
+}
+
+.scan-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.scan-legend-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(215, 224, 232, 0.16);
+  border-radius: 2px;
+}
+
+.scan-readout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.scan-metric {
+  display: grid;
+  min-height: 86px;
+  align-content: center;
+  gap: 8px;
+  padding: 13px;
+  border: 1px solid #243242;
+  border-radius: 6px;
+  background: #0F1720;
+}
+
+.scan-metric span {
+  color: #8E9BA8;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.scan-metric strong {
+  color: #E5EBF0;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.scan-threshold {
+  grid-column: 1 / -1;
+  margin: 1px 0 0;
+  color: #9BAAB8;
+}
+
+.scan-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #63383D;
+  border-radius: 5px;
+  background: #24171B;
+  color: #F4C5C8;
+  overflow-wrap: anywhere;
+}
+
+.scan-action-button {
+  min-height: 40px;
+  flex-basis: 40px;
+  align-self: flex-start;
+  min-width: 220px;
+}
+
 .viewport-panel {
   position: relative;
   min-width: 0;
@@ -355,7 +614,8 @@ input:focus-visible {
 }
 
 .view-button,
-.reset-button {
+.reset-button,
+.outer-scan-chip {
   display: inline-flex;
   min-width: 39px;
   height: 28px;
@@ -371,7 +631,9 @@ input:focus-visible {
 
 .view-button:hover,
 .view-button.is-selected,
-.reset-button:hover {
+.reset-button:hover,
+.outer-scan-chip:hover,
+.outer-scan-chip.is-active {
   color: #E4EAF0;
   border-color: #3A4B5B;
   background: #1A2632;
@@ -397,6 +659,58 @@ input:focus-visible {
   min-width: 68px;
   border-left: 1px solid #344556;
   border-radius: 0;
+}
+
+.outer-scan-chip {
+  min-width: 77px;
+  min-height: 28px;
+  padding: 0 7px;
+  border: 1px solid #344556;
+  border-radius: 4px;
+  color: #AEBBC7;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+
+.outer-scan-chip.is-active {
+  border-color: #31513D;
+  background: #16231B;
+  color: #7BD79C;
+}
+
+.internal-tomography-chip {
+  position: absolute;
+  top: 62px;
+  right: 14px;
+  z-index: 5;
+  min-height: 28px;
+  padding: 0 9px;
+  color: #E5C58F;
+  border: 1px solid #6B512E;
+  border-radius: 999px;
+  background: #201A12;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+
+.internal-tomography-chip:hover,
+.internal-tomography-chip.is-active {
+  border-color: #A87731;
+  background: #382815;
+  color: #FFD08A;
+}
+
+.scan-load-label {
+  padding: 7px 10px;
+  border: 1px solid #344556;
+  border-radius: 5px;
+  background: #121A24;
+  color: #CBD5DF;
+  white-space: nowrap;
 }
 
 .grid-label,
@@ -1228,6 +1542,30 @@ input:focus-visible {
   .header-controls {
     flex-wrap: wrap;
     gap: 4px;
+  }
+
+  .view-tab {
+    padding: 0 6px;
+    font-size: 10px;
+  }
+
+  .internal-scan-page {
+    padding: 10px;
+  }
+
+  .internal-scan-panel {
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .scan-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .scan-heatmap,
+  .scan-empty-grid {
+    width: min(100%, 440px);
   }
 
   .connection-pill {
