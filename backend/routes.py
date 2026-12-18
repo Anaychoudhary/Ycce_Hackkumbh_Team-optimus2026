@@ -8,10 +8,14 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, status
 
 try:
+    from .detection import detect_buried_source
+    from .detection_models import DetectionThresholds
     from .localization import localize_source_3d
     from .models import (
         AnalyzeRequest,
         AnalyzeResponse,
+        DecoyTestRequest,
+        DecoyTestResponse,
         HealthResponse,
         LocalizeRequest,
         LocalizeResponse,
@@ -31,10 +35,14 @@ try:
     )
     from .tdoa import estimate_all_tdoas
 except ImportError:
+    from detection import detect_buried_source
+    from detection_models import DetectionThresholds
     from localization import localize_source_3d
     from models import (
         AnalyzeRequest,
         AnalyzeResponse,
+        DecoyTestRequest,
+        DecoyTestResponse,
         HealthResponse,
         LocalizeRequest,
         LocalizeResponse,
@@ -248,4 +256,71 @@ def localize_signals(
             )
             for p in tdoa_estimates
         ],
+    )
+
+
+@router.post("/decoy-test", response_model=DecoyTestResponse)
+def run_decoy_test(
+    payload: DecoyTestRequest | None = Body(default=None),
+) -> DecoyTestResponse:
+    """Run Phase 4 multi-sensor detection and generator decoy rejection."""
+    req = payload or DecoyTestRequest()
+    scenario_dir = _resolve_scenario_directory(req)
+
+    try:
+        loaded = load_scenario_signals(scenario_dir)
+        thresholds = DetectionThresholds(
+            apply_bandpass=req.apply_bandpass,
+            bandpass_low_hz=req.bandpass_low_hz,
+            bandpass_high_hz=req.bandpass_high_hz,
+        )
+        det = detect_buried_source(
+            waveforms=loaded.waveforms,
+            sensors=loaded.metadata.sensor_locations,
+            wave_velocity_mps=loaded.metadata.wave_velocity_mps,
+            scenario_name=loaded.metadata.scenario_name,
+            thresholds=thresholds,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except (SignalProcessingError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    est_point = (
+        Point3D(
+            x=det.estimated_position_m.x,
+            y=det.estimated_position_m.y,
+            z=det.estimated_position_m.z,
+        )
+        if det.estimated_position_m is not None
+        else None
+    )
+
+    return DecoyTestResponse(
+        scenario_name=det.scenario_name,
+        classification=det.classification,
+        confidence=det.confidence,
+        evidence_score=det.evidence_score,
+        estimated_position_m=est_point,
+        features=det.features,
+        sensor_features=det.sensor_features,
+        tdoa_estimates=[
+            TDOAPairSummary(
+                sensor_a=p.sensor_a,
+                sensor_b=p.sensor_b,
+                tdoa_s=p.tdoa_s,
+                correlation_quality=p.correlation_quality,
+                is_valid=p.is_valid,
+                reason=p.reason,
+            )
+            for p in det.tdoa_estimates
+        ],
+        reasons=det.reasons,
+        warnings=det.warnings,
     )
