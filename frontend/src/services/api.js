@@ -1,7 +1,6 @@
 /**
- * Backend contract adapter.
- * The field names below match backend/models.py and backend/routes.py.
- * Replace or confirm this single section against /openapi.json when the API is running.
+ * Backend contract adapter and centralized HTTP client for SUB-SURFACE.
+ * Field names match backend/models.py and backend/routes.py (Phases 1-6).
  *
  * @typedef {{ x: number, y: number, z: number }} Point3D
  * @typedef {{ method: 'GET' | 'POST', path: string, payload?: object | null }} Endpoint
@@ -10,9 +9,124 @@
  * @typedef {{ block_id: string, max_displacement_m: number, threshold_m: number, unstable: boolean }} SimulateRemovalResponse
  * @typedef {{ factor_of_safety: number, target_factor_of_safety: number, passes: boolean }} ShoringResponse
  * @typedef {{ found: boolean, distance_m: number, risk: 'GREEN' | 'AMBER' | 'RED', path: Point3D[] }} RouteResponse
+ * @typedef {{ field: string, message: string, type?: string }} ValidationFieldError
  */
 
-/** @type {{ health: Endpoint, analyze: Endpoint, simulateRemoval: Endpoint, shoring: Endpoint, route: Endpoint, localize: Endpoint }} */
+const DEFAULT_TIMEOUT_MS = 8000
+
+const rawBaseUrl =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
+  'http://127.0.0.1:8000'
+
+export const API_BASE_URL = String(rawBaseUrl).replace(/\/+$/, '')
+
+/**
+ * Structured API error preserving HTTP status, error category, and Pydantic
+ * field-level validation errors.
+ */
+export class ApiError extends Error {
+  /**
+   * @param {string} message
+   * @param {{
+   *   status?: number,
+   *   kind?: 'network' | 'timeout' | 'validation' | 'not_found' | 'bad_request' | 'server' | 'http' | 'parse',
+   *   detail?: unknown,
+   *   validationErrors?: ValidationFieldError[],
+   * }} [options]
+   */
+  constructor(message, options = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = options.status ?? 0
+    this.kind = options.kind ?? 'http'
+    this.detail = options.detail ?? null
+    this.validationErrors = options.validationErrors ?? []
+  }
+}
+
+/**
+ * Format Pydantic v2 error arrays (`[{ loc, msg, type }]`) into readable messages.
+ *
+ * @param {unknown} detail
+ * @returns {{ summary: string, fields: ValidationFieldError[] }}
+ */
+export function formatValidationErrors(detail) {
+  if (!Array.isArray(detail) || detail.length === 0) {
+    return { summary: '', fields: [] }
+  }
+
+  const fields = detail.map((item) => {
+    const rawLoc = Array.isArray(item?.loc) ? item.loc : []
+    const cleanedLoc = rawLoc.filter((part) => part !== 'body')
+    const field = cleanedLoc.length > 0 ? cleanedLoc.join('.') : 'request'
+    const message = typeof item?.msg === 'string' ? item.msg : 'Invalid value'
+    const type = typeof item?.type === 'string' ? item.type : undefined
+    return { field, message, type }
+  })
+
+  const summary = fields.map((item) => `${item.field}: ${item.message}`).join('; ')
+  return { summary, fields }
+}
+
+function classifyHttpError(status, data) {
+  if (status === 422) {
+    const { summary, fields } = formatValidationErrors(data?.detail)
+    const prefix = typeof data?.error === 'string' ? data.error : 'Validation failed'
+    const message = summary
+      ? `${prefix} — ${summary}`
+      : typeof data?.detail === 'string'
+        ? data.detail
+        : `${prefix} (HTTP 422)`
+    return new ApiError(message, {
+      status,
+      kind: 'validation',
+      detail: data?.detail ?? null,
+      validationErrors: fields,
+    })
+  }
+
+  const detailText =
+    typeof data?.detail === 'string'
+      ? data.detail
+      : typeof data?.error === 'string'
+        ? data.error
+        : ''
+
+  if (status === 400) {
+    return new ApiError(detailText || 'Bad request (HTTP 400).', {
+      status,
+      kind: 'bad_request',
+      detail: data?.detail ?? null,
+    })
+  }
+
+  if (status === 404) {
+    return new ApiError(detailText || 'Requested resource was not found (HTTP 404).', {
+      status,
+      kind: 'not_found',
+      detail: data?.detail ?? null,
+    })
+  }
+
+  if (status >= 500) {
+    const serverDetail =
+      typeof data?.detail === 'string' && data.detail
+        ? `${data?.error || 'Internal server error'}: ${data.detail}`
+        : detailText || `Internal server error (HTTP ${status}).`
+    return new ApiError(serverDetail, {
+      status,
+      kind: 'server',
+      detail: data?.detail ?? null,
+    })
+  }
+
+  return new ApiError(detailText || `HTTP ${status}`, {
+    status,
+    kind: 'http',
+    detail: data?.detail ?? null,
+  })
+}
+
 export const API_ADAPTER = Object.freeze({
   health: {
     method: 'GET',
@@ -61,43 +175,102 @@ export const API_ADAPTER = Object.freeze({
       bandpass_high_hz: 220,
     },
   },
+  decoyTest: {
+    method: 'POST',
+    path: '/api/decoy-test',
+    payload: {
+      scenario_id: 'scenario_a',
+      apply_bandpass: true,
+      bandpass_low_hz: 70,
+      bandpass_high_hz: 220,
+    },
+  },
+  structureGenerate: {
+    method: 'POST',
+    path: '/api/structure/generate',
+    payload: {
+      preset: 'small_room',
+      seed: 42,
+      voxel_size_m: 0.25,
+    },
+  },
 })
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
-).replace(/\/+$/, '')
+function requireSceneId(sceneId) {
+  if (typeof sceneId !== 'string' || !sceneId.trim()) {
+    throw new ApiError('scene_id is required.', {
+      status: 400,
+      kind: 'bad_request',
+    })
+  }
+  return encodeURIComponent(sceneId.trim())
+}
 
 /**
+ * Execute an HTTP request against the configured FastAPI backend.
+ *
  * @template T
  * @param {Endpoint} endpoint
  * @param {object | null} [payload]
+ * @param {{ fetchImpl?: typeof fetch, baseUrl?: string, timeoutMs?: number }} [options]
  * @returns {Promise<T>}
  */
-async function request(endpoint, payload = endpoint.payload ?? null) {
+export async function request(
+  endpoint,
+  payload = endpoint.payload ?? null,
+  options = {},
+) {
+  const fetchFn = options.fetchImpl ?? globalThis.fetch
+  const baseUrl = (options.baseUrl ?? API_BASE_URL).replace(/\/+$/, '')
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const headers = payload === null ? undefined : { 'Content-Type': 'application/json' }
-  const response = await fetch(`${API_BASE_URL}${endpoint.path}`, {
-    method: endpoint.method,
-    headers,
-    body: payload === null ? undefined : JSON.stringify(payload),
-    signal: AbortSignal.timeout(8000),
-  })
+
+  let response
+  try {
+    const signal =
+      typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined
+    response = await fetchFn(`${baseUrl}${endpoint.path}`, {
+      method: endpoint.method,
+      headers,
+      body: payload === null ? undefined : JSON.stringify(payload),
+      signal,
+    })
+  } catch (error) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'name' in error &&
+      (error.name === 'TimeoutError' || error.name === 'AbortError')
+    ) {
+      throw new ApiError(
+        `Request to ${endpoint.path} timed out after ${timeoutMs} ms.`,
+        { status: 0, kind: 'timeout', detail: error },
+      )
+    }
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new ApiError(
+      `Cannot reach backend at ${baseUrl}. Confirm FastAPI is running. (${reason})`,
+      { status: 0, kind: 'network', detail: reason },
+    )
+  }
 
   const responseText = await response.text()
-  let data
-  try {
-    data = responseText ? JSON.parse(responseText) : null
-  } catch {
-    throw new Error(`Backend returned a non-JSON response (${response.status}).`)
+  let data = null
+  if (responseText) {
+    try {
+      data = JSON.parse(responseText)
+    } catch {
+      throw new ApiError(
+        `Backend returned a non-JSON response (HTTP ${response.status}).`,
+        { status: response.status, kind: 'parse', detail: responseText },
+      )
+    }
   }
 
   if (!response.ok) {
-    const detail =
-      typeof data?.detail === 'string'
-        ? data.detail
-        : typeof data?.error === 'string'
-          ? data.error
-          : `HTTP ${response.status}`
-    throw new Error(detail)
+    throw classifyHttpError(response.status, data)
   }
 
   return /** @type {T} */ (data)
@@ -105,15 +278,45 @@ async function request(endpoint, payload = endpoint.payload ?? null) {
 
 export const api = Object.freeze({
   /** @returns {Promise<HealthResponse>} */
-  health: () => request(API_ADAPTER.health),
+  health: (options) => request(API_ADAPTER.health, null, options),
   /** @param {object} [payload] @returns {Promise<AnalyzeResponse>} */
-  analyze: (payload) => request(API_ADAPTER.analyze, payload),
+  analyze: (payload, options) => request(API_ADAPTER.analyze, payload, options),
   /** @param {object} [payload] @returns {Promise<SimulateRemovalResponse>} */
-  simulateRemoval: (payload) => request(API_ADAPTER.simulateRemoval, payload),
+  simulateRemoval: (payload, options) =>
+    request(API_ADAPTER.simulateRemoval, payload, options),
   /** @param {object} [payload] @returns {Promise<ShoringResponse>} */
-  shoring: (payload) => request(API_ADAPTER.shoring, payload),
+  shoring: (payload, options) => request(API_ADAPTER.shoring, payload, options),
   /** @param {object} [payload] @returns {Promise<RouteResponse>} */
-  route: (payload) => request(API_ADAPTER.route, payload),
+  route: (payload, options) => request(API_ADAPTER.route, payload, options),
   /** @param {object} [payload] */
-  localize: (payload) => request(API_ADAPTER.localize, payload),
+  localize: (payload, options) => request(API_ADAPTER.localize, payload, options),
+  /** @param {object} [payload] */
+  decoyTest: (payload, options) => request(API_ADAPTER.decoyTest, payload, options),
+  /** @param {object} [payload] */
+  generateStructure: (payload, options) =>
+    request(API_ADAPTER.structureGenerate, payload, options),
+  /** @param {string} sceneId */
+  getStructure: (sceneId, options) =>
+    request({ method: 'GET', path: `/api/structure/${requireSceneId(sceneId)}` }, null, options),
+  /** @param {string} sceneId */
+  getStructureVoids: (sceneId, options) =>
+    request(
+      { method: 'GET', path: `/api/structure/${requireSceneId(sceneId)}/voids` },
+      null,
+      options,
+    ),
+  /** @param {string} sceneId @param {object} payload */
+  applyDefects: (sceneId, payload, options) =>
+    request(
+      { method: 'POST', path: `/api/structure/${requireSceneId(sceneId)}/defects` },
+      payload,
+      options,
+    ),
+  /** @param {string} sceneId @param {object | null} [payload] */
+  analyzeStructureStability: (sceneId, payload = null, options) =>
+    request(
+      { method: 'POST', path: `/api/structure/${requireSceneId(sceneId)}/stability` },
+      payload,
+      options,
+    ),
 })

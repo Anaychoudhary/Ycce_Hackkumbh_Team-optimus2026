@@ -100,13 +100,24 @@ def test_validation_and_custom_error_handling() -> None:
 
 
 def test_cors_allows_react_dev_server() -> None:
-    """Verify CORS allows requests from http://localhost:5173."""
-    response = client.get(
-        "/api/health",
-        headers={"Origin": "http://localhost:5173"},
-    )
-    assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    """Verify CORS allows requests from http://localhost:5173 and http://127.0.0.1:5173."""
+    for origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+        response = client.get(
+            "/api/health",
+            headers={"Origin": origin},
+        )
+        assert response.status_code == 200
+        assert response.headers.get("access-control-allow-origin") == origin
+
+        preflight = client.options(
+            "/api/health",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == origin
 
 
 def test_post_endpoints_accept_empty_body() -> None:
