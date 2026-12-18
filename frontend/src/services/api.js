@@ -13,6 +13,16 @@
  */
 
 const DEFAULT_TIMEOUT_MS = 8000
+const INTERNAL_SCAN_PREVIEW_GRID = [
+  [2800, 2800, 2800, 2800, 2800, 2800, 2800, 2800],
+  [2800, 2800, 2800, 900, 900, 2800, 2800, 2800],
+  [2800, 2800, 900, 900, 900, 900, 2800, 2800],
+  [2800, 2800, 2800, 900, 900, 2800, 2800, 2800],
+  [2800, 2800, 2800, 2800, 2800, 2800, 2800, 2800],
+  [2800, 900, 900, 2800, 2800, 2800, 2800, 2800],
+  [2800, 900, 900, 2800, 2800, 2800, 2800, 2800],
+  [2800, 2800, 2800, 2800, 2800, 2800, 2800, 2800],
+]
 
 const rawBaseUrl =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
@@ -292,6 +302,34 @@ export const api = Object.freeze({
   localize: (payload, options) => request(API_ADAPTER.localize, payload, options),
   /** @param {object} [payload] */
   decoyTest: (payload, options) => request(API_ADAPTER.decoyTest, payload, options),
+  /** @param {number} [thresholdMps] @param {{ previewMock?: boolean, fetchImpl?: typeof fetch }} [options] */
+  getInternalScan: (thresholdMps = 1600, options = {}) => {
+    if (options.previewMock === true) {
+      return Promise.resolve({
+        model_tag: 'SYNTHETIC TOMOGRAPHY MODEL',
+        preview_mock: true,
+        mock_label: 'PREVIEW MOCK — GENERATED LOCALLY; NO BACKEND REQUEST SENT',
+        threshold_mps: thresholdMps,
+        grid_size: 8,
+        ray_count: 216,
+        estimated_velocity_mps: INTERNAL_SCAN_PREVIEW_GRID,
+        evaluation: {
+          mean_abs_error_mps: 72.4,
+          void_iou: 0.81,
+        },
+        route: { found: true },
+      })
+    }
+
+    return request(
+      {
+        method: 'GET',
+        path: `/api/internal-scan?threshold_mps=${encodeURIComponent(thresholdMps)}`,
+      },
+      null,
+      options,
+    )
+  },
   /** @param {object} [payload] */
   generateStructure: (payload, options) =>
     request(API_ADAPTER.structureGenerate, payload, options),
