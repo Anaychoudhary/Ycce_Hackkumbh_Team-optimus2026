@@ -29,6 +29,8 @@ try:
         ShoringResponse,
         SimulateRemovalRequest,
         SimulateRemovalResponse,
+        StabilityAnalysisRequest,
+        StabilityAnalysisResponse,
         StructureGenerateRequest,
         StructureVoidsResponse,
         TDOAPairSummary,
@@ -39,6 +41,7 @@ try:
         load_scenario_signals,
         preprocess_waveforms,
     )
+    from .stability_analysis import StabilityConfig, analyze_scene_stability
     from .structure_models import BuildingScene
     from .structure_store import (
         InvalidSceneIdError,
@@ -68,6 +71,8 @@ except ImportError:
         ShoringResponse,
         SimulateRemovalRequest,
         SimulateRemovalResponse,
+        StabilityAnalysisRequest,
+        StabilityAnalysisResponse,
         StructureGenerateRequest,
         StructureVoidsResponse,
         TDOAPairSummary,
@@ -78,6 +83,7 @@ except ImportError:
         load_scenario_signals,
         preprocess_waveforms,
     )
+    from stability_analysis import StabilityConfig, analyze_scene_stability
     from structure_models import BuildingScene
     from structure_store import (
         InvalidSceneIdError,
@@ -451,3 +457,20 @@ def post_structure_defects(
         updated_blocks=updated_blocks,
         disclaimer=DEFECT_ASSUMPTION_DISCLAIMER,
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 6: Structural Stability & Load Analysis Endpoint
+# ---------------------------------------------------------------------------
+
+
+@router.post("/structure/{scene_id}/stability", response_model=StabilityAnalysisResponse)
+def analyze_structure_stability(
+    scene_id: str,
+    payload: StabilityAnalysisRequest | None = Body(default=None),
+) -> StabilityAnalysisResponse:
+    """Run simplified block weight, support contact, and load distribution analysis."""
+    scene = _load_scene_or_http_error(scene_id)
+    cfg = StabilityConfig.model_validate(payload.model_dump()) if payload is not None else StabilityConfig()
+    result = analyze_scene_stability(scene=scene, config=cfg)
+    return StabilityAnalysisResponse.model_validate(result.model_dump())
