@@ -8,12 +8,15 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, status
 
 try:
+    from .defect_analysis import DEFECT_ASSUMPTION_DISCLAIMER, apply_defect_observations
     from .detection import detect_buried_source
     from .detection_models import DetectionThresholds
     from .localization import localize_source_3d
     from .models import (
         AnalyzeRequest,
         AnalyzeResponse,
+        ApplyDefectsRequest,
+        ApplyDefectsResponse,
         DecoyTestRequest,
         DecoyTestResponse,
         HealthResponse,
@@ -26,21 +29,33 @@ try:
         ShoringResponse,
         SimulateRemovalRequest,
         SimulateRemovalResponse,
+        StructureGenerateRequest,
+        StructureVoidsResponse,
         TDOAPairSummary,
     )
+    from .rubble_scene import generate_rubble_scene
     from .signal_processing import (
         SignalProcessingError,
         load_scenario_signals,
         preprocess_waveforms,
     )
+    from .structure_models import BuildingScene
+    from .structure_store import (
+        InvalidSceneIdError,
+        SceneNotFoundError,
+        default_structure_store,
+    )
     from .tdoa import estimate_all_tdoas
 except ImportError:
+    from defect_analysis import DEFECT_ASSUMPTION_DISCLAIMER, apply_defect_observations
     from detection import detect_buried_source
     from detection_models import DetectionThresholds
     from localization import localize_source_3d
     from models import (
         AnalyzeRequest,
         AnalyzeResponse,
+        ApplyDefectsRequest,
+        ApplyDefectsResponse,
         DecoyTestRequest,
         DecoyTestResponse,
         HealthResponse,
@@ -53,12 +68,21 @@ except ImportError:
         ShoringResponse,
         SimulateRemovalRequest,
         SimulateRemovalResponse,
+        StructureGenerateRequest,
+        StructureVoidsResponse,
         TDOAPairSummary,
     )
+    from rubble_scene import generate_rubble_scene
     from signal_processing import (
         SignalProcessingError,
         load_scenario_signals,
         preprocess_waveforms,
+    )
+    from structure_models import BuildingScene
+    from structure_store import (
+        InvalidSceneIdError,
+        SceneNotFoundError,
+        default_structure_store,
     )
     from tdoa import estimate_all_tdoas
 
@@ -323,4 +347,107 @@ def run_decoy_test(
         ],
         reasons=det.reasons,
         warnings=det.warnings,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: 3D Rubble Reconstruction & Geometry Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _load_scene_or_http_error(scene_id: str) -> BuildingScene:
+    """Fetch a stored BuildingScene or raise a clean 400/404 HTTPException."""
+    try:
+        return default_structure_store.get_scene(scene_id)
+    except InvalidSceneIdError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except SceneNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/structure/generate", response_model=BuildingScene)
+def generate_structure_scene(
+    payload: StructureGenerateRequest | None = Body(default=None),
+) -> BuildingScene:
+    """Generate and persist a deterministic synthetic 3D rubble scene."""
+    req = payload or StructureGenerateRequest()
+    try:
+        scene = generate_rubble_scene(
+            preset=req.preset,
+            seed=req.seed,
+            scene_id=req.scene_id,
+            scene_name=req.scene_name,
+            voxel_size_m=req.voxel_size_m,
+        )
+        return default_structure_store.save_scene(scene)
+    except (InvalidSceneIdError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get("/structure/{scene_id}", response_model=BuildingScene)
+def get_structure_scene(scene_id: str) -> BuildingScene:
+    """Return a complete stored BuildingScene by scene_id."""
+    return _load_scene_or_http_error(scene_id)
+
+
+@router.get("/structure/{scene_id}/voids", response_model=StructureVoidsResponse)
+def get_structure_voids(scene_id: str) -> StructureVoidsResponse:
+    """Return detected internal voids and candidate entry holes for a scene."""
+    scene = _load_scene_or_http_error(scene_id)
+    total_void_vol = round(sum(v.volume_m3 for v in scene.voids), 4)
+    return StructureVoidsResponse(
+        scene_id=scene.scene_id,
+        scene_name=scene.scene_name,
+        void_count=len(scene.voids),
+        entry_hole_count=len(scene.entry_holes),
+        total_void_volume_m3=total_void_vol,
+        voids=scene.voids,
+        entry_holes=scene.entry_holes,
+        disclaimer=(
+            "Void and entry-hole estimates come from simplified voxel geometry "
+            "and do NOT certify safe human entry."
+        ),
+    )
+
+
+@router.post("/structure/{scene_id}/defects", response_model=ApplyDefectsResponse)
+def post_structure_defects(
+    scene_id: str,
+    payload: ApplyDefectsRequest,
+) -> ApplyDefectsResponse:
+    """Apply concrete defect observations to blocks in the specified scene."""
+    scene = _load_scene_or_http_error(scene_id)
+    try:
+        updated_scene, applied_records = apply_defect_observations(
+            scene=scene,
+            observations=payload.observations,
+        )
+        saved_scene = default_structure_store.save_scene(updated_scene)
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    affected_ids = {rec.affected_block_id for rec in applied_records}
+    updated_blocks = [b for b in saved_scene.blocks if b.block_id in affected_ids]
+    return ApplyDefectsResponse(
+        scene_id=saved_scene.scene_id,
+        applied_defects=applied_records,
+        updated_blocks=updated_blocks,
+        disclaimer=DEFECT_ASSUMPTION_DISCLAIMER,
     )
